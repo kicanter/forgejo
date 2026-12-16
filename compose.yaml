@@ -1,0 +1,20 @@
+services:
+  forgejo:
+    image: codeberg.org/forgejo/forgejo:15
+    container_name: forgejo # host's forgejo-shell execs into this name
+    restart: always
+    environment:
+      - USER_UID=${PUID}
+      - USER_GID=${PGID}
+    ports:
+      - "2222:22" # git over SSH, public by design (router forwards 2222)
+    volumes:
+      - ./data:/data
+      - /etc/timezone:/etc/timezone:ro
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - edge # Caddy reaches the web UI at forgejo:3000; no host port for it
+
+networks:
+  edge:
+    external: true # provided by homesrv
