@@ -31,6 +31,9 @@ groupadd -f ssh-users
 usermod -aG ssh-users git
 # sshd runs Forgejo's command= entries through the login shell.
 usermod -s /bin/bash git
+# adduser --disabled-password leaves "!" (locked), and with UsePAM no sshd
+# refuses locked accounts even for key logins. "*" means no password, unlocked.
+usermod -p '*' git
 GIT_UID=$(id -u git)
 GIT_GID=$(id -g git)
 GIT_SSH=/home/git/.ssh
