@@ -1,0 +1,12 @@
+#!/bin/bash
+# Installed to /usr/local/bin/gitea on the host by setup.sh.
+#
+# Git over port 22: Forgejo writes each user's key into the shared
+# /home/git/.ssh/authorized_keys as
+#   command="/usr/local/bin/gitea --config=... serv key-N" ssh-ed25519 ...
+# so the host's sshd runs this script for every git login. It re-runs the same
+# command inside the container over the container's localhost-only SSH, using
+# the host git user's own key. Arguments are shell-quoted so a crafted
+# SSH_ORIGINAL_COMMAND can't run anything but `serv` inside the container.
+exec ssh -p 2222 -o BatchMode=yes -o StrictHostKeyChecking=accept-new git@127.0.0.1 \
+    "SSH_ORIGINAL_COMMAND=$(printf '%q' "$SSH_ORIGINAL_COMMAND") $(printf '%q ' "$0" "$@")"

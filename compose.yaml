@@ -1,15 +1,18 @@
 services:
   forgejo:
     image: codeberg.org/forgejo/forgejo:15
-    container_name: forgejo # host's forgejo-shell execs into this name
+    container_name: forgejo # Caddy proxies to this name
     restart: always
     environment:
-      - USER_UID=${PUID}
-      - USER_GID=${PGID}
+      # Same UID/GID as the host git user: both sides read and write the shared
+      # authorized_keys and the data dir. setup.sh writes these into .env.
+      - USER_UID=${GIT_UID:?run setup.sh}
+      - USER_GID=${GIT_GID:?run setup.sh}
     ports:
-      - "2222:22" # git over SSH, public by design (router forwards 2222)
+      - "127.0.0.1:2222:22" # only the host's gitea shim connects here
     volumes:
       - ./data:/data
+      - /home/git/.ssh:/data/git/.ssh # Forgejo manages the host git user's keys
       - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro
     networks:

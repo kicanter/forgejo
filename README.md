@@ -6,27 +6,39 @@ Runs as its own stack on [homesrv](https://github.com/kicanter/homesrv).
 ## files
 * `compose.yaml`: the Forgejo container, on homesrv's `edge` network
 * `forgejo.caddy`: Caddy snippet, installed with `caddy-site`
-* `host/forgejo-shell`: SSH shim that forwards the host `git` user into the container
-* `host/sshd-forgejo.conf`: sshd drop-in forcing the `git` user through the shim
+* `host/gitea`: SSH shim installed on the host as `/usr/local/bin/gitea`
 * `setup.sh`: installs the above on the server
 
 ## git over SSH
-* port 22: host sshd -> `git` user -> `forgejo-shell` -> `docker exec` into the container
-* port 2222: published straight from the container
+Clone URLs use plain port 22 (`git@kicanter.dev:user/repo.git`). This is
+Forgejo's "SSHing shim" passthrough:
 
-The host `git` user must be able to run `docker exec` (e.g. be in the `docker`
-group) for the port 22 passthrough to work.
+1. The host's sshd authenticates the `git` user against
+   `/home/git/.ssh/authorized_keys`. That directory is mounted into the
+   container as `/data/git/.ssh`, so Forgejo writes every key added in the web
+   UI there, each as `command="/usr/local/bin/gitea ... serv key-N"`.
+1. sshd runs that command on the host: `/usr/local/bin/gitea` is the shim.
+1. The shim SSHes into the container on `127.0.0.1:2222` with the host `git`
+   user's own key (`/home/git/.ssh/id_ed25519`, the `restrict` line in
+   `authorized_keys`) and runs the same command there, where Forgejo checks
+   access and serves the repo.
+
+The container runs as the host `git` user's UID/GID so both sides can use the
+shared files. Its SSH port is published only on localhost.
+
+Test with one key, or fail2ban may ban you for offering several:
+`ssh -o IdentitiesOnly=yes -i ~/.ssh/<key> -T git@kicanter.dev`
 
 ## setup
 Requires homesrv's `setup.sh` to have run (edge network, `caddy-site`).
 
-1. `cp .env.example .env` and fill it in
 1. `sudo ./setup.sh`
 1. `cd /opt/stacks/forgejo && docker compose up -d`
 1. `caddy-site install forgejo /opt/stacks/forgejo/forgejo.caddy`
 1. first time only: finish setup at https://git.kicanter.dev
 
-Data lives in `/opt/stacks/forgejo/data` (repos, database, config); back it up.
+Data lives in `/opt/stacks/forgejo/data` (repos, database, config) and the
+keys in `/home/git/.ssh`; back both up. `setup.sh` writes the stack's `.env`.
 
 ## updating
 Bump the image tag in `compose.yaml`, rerun `sudo ./setup.sh`, then
