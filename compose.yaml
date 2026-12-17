@@ -8,6 +8,9 @@ services:
       # authorized_keys and the data dir. setup.sh writes these into .env.
       - USER_UID=${GIT_UID:?run setup.sh}
       - USER_GID=${GIT_GID:?run setup.sh}
+      # The shared authorized_keys also holds the host shim's own key, which
+      # Forgejo didn't write; without this it refuses to start.
+      - FORGEJO__server__SSH_ALLOW_UNEXPECTED_AUTHORIZED_KEYS=true
     ports:
       - "127.0.0.1:2222:22" # only the host's gitea shim connects here
     volumes:
