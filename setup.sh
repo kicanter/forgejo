@@ -43,6 +43,8 @@ mkdir -p "$STACK_DIR/data"
 chown "$REAL_USER:$REAL_USER" "$STACK_DIR"
 cp compose.yaml forgejo.caddy "$STACK_DIR/"
 cp .env "$STACK_DIR/.env"
+# docker compose runs as $REAL_USER, so it must own what compose reads.
+chown "$REAL_USER:$REAL_USER" "$STACK_DIR/compose.yaml" "$STACK_DIR/forgejo.caddy" "$STACK_DIR/.env"
 chmod 600 "$STACK_DIR/.env"
 
 echo -e "${GREEN}Forgejo setup complete!${NC}"
