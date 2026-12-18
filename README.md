@@ -9,6 +9,7 @@ Runs as its own stack on [homesrv](https://github.com/kicanter/homesrv).
 * `host/gitea`: SSH shim installed on the host as `/usr/local/bin/gitea`
 * `host/mirror-github*`: daily job that mirrors new GitHub repos (see below)
 * `mirror.env.example`: template for the mirror job's tokens
+* `custom/`: UI overrides, copied into Forgejo's custom path (`data/gitea`) by `setup.sh`; `templates/home.tmpl` is the homepage
 * `setup.sh`: installs the above on the server
 
 ## git over SSH

@@ -68,6 +68,9 @@ chown "$REAL_USER:$REAL_USER" "$STACK_DIR"
 # The container runs as the git user, so it owns the data.
 chown -R git:git "$STACK_DIR/data"
 cp compose.yaml forgejo.caddy "$STACK_DIR/"
+# UI overrides (custom/ mirrors Forgejo's custom path, /data/gitea).
+cp -r custom/. "$STACK_DIR/data/gitea/"
+chown -R git:git "$STACK_DIR/data/gitea/templates"
 printf 'GIT_UID=%s\nGIT_GID=%s\n' "$GIT_UID" "$GIT_GID" > "$STACK_DIR/.env"
 # docker compose runs as $REAL_USER, so it must own what compose reads.
 chown "$REAL_USER:$REAL_USER" "$STACK_DIR/compose.yaml" "$STACK_DIR/forgejo.caddy" "$STACK_DIR/.env"
