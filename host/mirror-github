@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Create a Forgejo pull mirror for every GitHub repo the owner has.
+
+Installed to /usr/local/bin/mirror-github by setup.sh and run daily by
+mirror-github.timer. Forgejo itself keeps existing mirrors in sync; this only
+adds mirrors for repos that are new on GitHub. It never deletes or changes
+existing Forgejo repos, so a repo deleted or renamed on GitHub keeps its last
+copy here.
+
+Settings come from the environment (systemd loads /opt/stacks/forgejo/mirror.env):
+  GITHUB_TOKEN    fine-grained, read-only Contents + Metadata, all repositories
+  FORGEJO_TOKEN   Forgejo access token with write:repository
+  FORGEJO_URL     e.g. https://git.kicanter.dev
+  FORGEJO_OWNER   Forgejo user that owns the mirrors
+  MIRROR_INTERVAL how often Forgejo syncs each mirror (default 1h)
+"""
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+def env(name, default=None):
+    value = os.environ.get(name, default)
+    if not value:
+        sys.exit(f"mirror-github: {name} is not set (see /opt/stacks/forgejo/mirror.env)")
+    return value
+
+
+GITHUB_TOKEN = env("GITHUB_TOKEN")
+FORGEJO_TOKEN = env("FORGEJO_TOKEN")
+FORGEJO_URL = env("FORGEJO_URL").rstrip("/")
+FORGEJO_OWNER = env("FORGEJO_OWNER")
+MIRROR_INTERVAL = env("MIRROR_INTERVAL", "1h")
+
+
+def request(method, url, token, body=None, scheme="token"):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method)
+    req.add_header("Authorization", f"{scheme} {token}")
+    req.add_header("Accept", "application/json")
+    req.add_header("User-Agent", "mirror-github")
+    if data is not None:
+        req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=300) as resp:
+            return resp.status, json.loads(resp.read() or b"null")
+    except urllib.error.HTTPError as err:
+        detail = err.read().decode(errors="replace")[:300]
+        return err.code, detail
+
+
+def github_repos():
+    """Non-fork repos owned by the token's user, including private and archived."""
+    repos, page = [], 1
+    while True:
+        query = urllib.parse.urlencode({"affiliation": "owner", "per_page": 100, "page": page})
+        status, body = request("GET", f"https://api.github.com/user/repos?{query}", GITHUB_TOKEN, scheme="Bearer")
+        if status != 200:
+            sys.exit(f"mirror-github: GitHub API returned {status}; is GITHUB_TOKEN valid? {body}")
+        if not body:
+            return [r for r in repos if not r["fork"]]
+        repos.extend(body)
+        page += 1
+
+
+def forgejo_has(name):
+    url = f"{FORGEJO_URL}/api/v1/repos/{FORGEJO_OWNER}/{urllib.parse.quote(name)}"
+    status, body = request("GET", url, FORGEJO_TOKEN)
+    if status == 200:
+        return True
+    if status == 404:
+        return False
+    sys.exit(f"mirror-github: Forgejo API returned {status}; is FORGEJO_TOKEN valid? {body}")
+
+
+def mirror(repo):
+    status, body = request("POST", f"{FORGEJO_URL}/api/v1/repos/migrate", FORGEJO_TOKEN, {
+        "clone_addr": repo["clone_url"],
+        "repo_name": repo["name"],
+        "repo_owner": FORGEJO_OWNER,
+        "service": "github",
+        "auth_token": GITHUB_TOKEN,
+        "mirror": True,
+        "mirror_interval": MIRROR_INTERVAL,
+        "private": repo["private"],
+        "description": repo["description"] or "",
+    })
+    return status == 201, f"{status} {body}"
+
+
+def main():
+    repos = github_repos()
+    failed = 0
+    for repo in repos:
+        if forgejo_has(repo["name"]):
+            continue
+        ok, detail = mirror(repo)
+        if ok:
+            print(f"mirrored {repo['full_name']}")
+        else:
+            failed += 1
+            print(f"FAILED {repo['full_name']}: {detail}", file=sys.stderr)
+    print(f"checked {len(repos)} GitHub repos, {failed} failed")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

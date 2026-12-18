@@ -7,6 +7,8 @@ Runs as its own stack on [homesrv](https://github.com/kicanter/homesrv).
 * `compose.yaml`: the Forgejo container, on homesrv's `edge` network
 * `forgejo.caddy`: Caddy snippet, installed with `caddy-site`
 * `host/gitea`: SSH shim installed on the host as `/usr/local/bin/gitea`
+* `host/mirror-github*`: daily job that mirrors new GitHub repos (see below)
+* `mirror.env.example`: template for the mirror job's tokens
 * `setup.sh`: installs the above on the server
 
 ## git over SSH
@@ -39,6 +41,25 @@ Requires homesrv's `setup.sh` to have run (edge network, `caddy-site`).
 
 Data lives in `/opt/stacks/forgejo/data` (repos, database, config) and the
 keys in `/home/git/.ssh`; back both up. `setup.sh` writes the stack's `.env`.
+
+## GitHub mirrors
+Every non-fork GitHub repo I own (private and archived included) is a Forgejo
+pull mirror that syncs hourly. `mirror-github.timer` runs daily and creates
+mirrors for repos that are new on GitHub. It never deletes anything, so a repo
+removed or renamed on GitHub keeps its last copy here. Visibility matches
+GitHub.
+
+Tokens live only in `/opt/stacks/forgejo/mirror.env` (600):
+* `GITHUB_TOKEN`: fine-grained, **no expiration**, All repositories,
+  Contents + Metadata read-only. It can read code but not change anything.
+  Forgejo also stores it inside each private mirror to keep pulling.
+* `FORGEJO_TOKEN`: Forgejo token with `write:repository`
+
+Run it now: `sudo systemctl start mirror-github`. Logs:
+`journalctl -u mirror-github`. Next run: `systemctl list-timers mirror-github`.
+
+To rotate the GitHub token, update `mirror.env`; existing mirrors keep the old
+one until you change it under each repo's Settings → Mirror settings.
 
 ## updating
 Bump the image tag in `compose.yaml`, rerun `sudo ./setup.sh`, then

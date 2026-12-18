@@ -1,0 +1,15 @@
+# Installed to /etc/systemd/system by setup.sh (REAL_USER is replaced).
+[Unit]
+Description=Mirror new GitHub repos into Forgejo
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=REAL_USER
+EnvironmentFile=/opt/stacks/forgejo/mirror.env
+ExecStart=/usr/local/bin/mirror-github
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

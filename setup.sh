@@ -72,9 +72,26 @@ printf 'GIT_UID=%s\nGIT_GID=%s\n' "$GIT_UID" "$GIT_GID" > "$STACK_DIR/.env"
 # docker compose runs as $REAL_USER, so it must own what compose reads.
 chown "$REAL_USER:$REAL_USER" "$STACK_DIR/compose.yaml" "$STACK_DIR/forgejo.caddy" "$STACK_DIR/.env"
 
+echo -e "${BLUE}Installing the GitHub mirror job...${NC}"
+install -m 755 host/mirror-github /usr/local/bin/mirror-github
+sed "s/REAL_USER/$REAL_USER/" host/mirror-github.service > /etc/systemd/system/mirror-github.service
+install -m 644 host/mirror-github.timer /etc/systemd/system/mirror-github.timer
+MIRROR_ENV="$STACK_DIR/mirror.env"
+if [ ! -f "$MIRROR_ENV" ]; then
+    install -m 600 -o "$REAL_USER" -g "$REAL_USER" mirror.env.example "$MIRROR_ENV"
+fi
+systemctl daemon-reload
+if grep -q '^GITHUB_TOKEN=.' "$MIRROR_ENV" && grep -q '^FORGEJO_TOKEN=.' "$MIRROR_ENV"; then
+    systemctl enable --now mirror-github.timer
+    MIRROR_NEXT=""
+else
+    MIRROR_NEXT="  Fill in the tokens in ${BLUE}$MIRROR_ENV${NC}, then rerun setup to enable the daily mirror job."
+fi
+
 echo -e "${GREEN}Forgejo setup complete!${NC}"
 echo -e "Next:"
 echo -e "  ${BLUE}cd $STACK_DIR && docker compose up -d${NC}"
 echo -e "  ${BLUE}ssh -o IdentitiesOnly=yes -i ~/.ssh/<key> -T git@kicanter.dev${NC}  (from your machine)"
 echo -e "  ${BLUE}caddy-site install forgejo $STACK_DIR/forgejo.caddy${NC}"
 echo -e "First time? Finish setup at https://git.kicanter.dev"
+[ -z "$MIRROR_NEXT" ] || echo -e "$MIRROR_NEXT"
